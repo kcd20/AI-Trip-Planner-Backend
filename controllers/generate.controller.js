@@ -7,6 +7,7 @@ import {
   generatedItinerarySchema,
   profileSchema,
 } from "../lib/schemas.js";
+import { buildPrompt } from "../lib/prompt.js";
 
 const MODEL = "gemini-3.1-flash-lite";
 const MAX_ATTEMPTS = 2; // first try + one retry when the output can't be used
@@ -78,33 +79,6 @@ const buildResponseSchema = (profile) => ({
   },
   required: ["overview", "days", "tips"],
 });
-
-const buildPrompt = (profile) => {
-  const lines = [
-    `Destination(s): ${profile.destinations.join(", ")}`,
-    `Length of trip: ${profile.lengthOfTrip} day(s)`,
-  ];
-  if (profile.arrivalAirport) lines.push(`Arrival airport: ${profile.arrivalAirport}`);
-  if (profile.timeOfArrival) lines.push(`Arrival time (local, day 1): ${profile.timeOfArrival}`);
-  if (profile.departureAirport) lines.push(`Departure airport: ${profile.departureAirport}`);
-  if (profile.timeOfDeparture)
-    lines.push(`Departure time (local, day ${profile.lengthOfTrip}): ${profile.timeOfDeparture}`);
-
-  return `You are planning a travel itinerary in Japan.
-
-Trip details:
-${lines.map((l) => `- ${l}`).join("\n")}
-
-Write the itinerary as JSON matching the response schema:
-- "overview": 2-4 sentences summarising the trip.
-- "days": exactly ${profile.lengthOfTrip} day object(s), dayNumber 1 to ${profile.lengthOfTrip} in order.
-- Each day's "prefecture" must be exactly one of: ${profile.destinations.join(", ")}. Group days by destination so the traveller isn't moving back and forth, and include every destination if the trip is long enough.
-- Each day has "slots" for "morning", "afternoon" and "evening", in that order. Each slot names the "area" it takes place in and lists 1 to 4 "items" (a "place" and a short "note").
-- Keep travel realistic: places in a slot should be near each other, and account for the travel time when moving between areas or cities (for example by Shinkansen).
-- If an arrival time is given, day 1 starts after landing and getting from the arrival airport into the city; leave out slots that end before then. If a departure time is given, the last day must leave enough time to reach the departure airport (about 2-3 hours before the flight); leave out slots after that.
-- "tips": a few practical tips (transport, passes, etiquette, food) for these destinations.
-- Do not include any IDs or fields that are not in the schema.`;
-};
 
 // Parse and validate one model response. Returns { itinerary } or { problems }.
 const readItinerary = (text, profile) => {
