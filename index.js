@@ -8,7 +8,7 @@ import { clerkMiddleware } from "@clerk/express"
 
 const app = express()
 
-app.use(cors(process.env.CLIENT_URL));
+app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(clerkMiddleware());
 app.use("/webhooks", webhookRouter);
 
@@ -33,7 +33,6 @@ app.use((error, req, res, next) => {
     res.json({
         message: error.message || "Something went wrong!",
         status: error.status,
-        stack: error.stack
     })
 })
 
