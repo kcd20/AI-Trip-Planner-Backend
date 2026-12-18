@@ -17,6 +17,10 @@ const tripSchema = new Schema(
       type: String,
       required: true,
     },
+    // Set by PUT /trip/:id; same Date.now() string format as createdOn.
+    updatedOn: {
+      type: String,
+    },
     destinations: {
       type: [String],
       required: true,
