@@ -37,8 +37,20 @@ const tripSchema = new Schema(
     timeOfDeparture: {
       type: String,
     },
+    // Legacy markdown itinerary; trips created before structured itineraries.
     tripDetails: {
       type: String,
+    },
+    // Structured trips: the user's answers (lib/schemas.js profileSchema) and
+    // the itinerary with IDs (itinerarySchema). Required for new trips by the
+    // controller, not here, so legacy trips still load; they read back as null.
+    profile: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
+    itinerary: {
+      type: Schema.Types.Mixed,
+      default: null,
     },
   },
 );
