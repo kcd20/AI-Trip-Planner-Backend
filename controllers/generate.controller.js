@@ -14,16 +14,18 @@ const MAX_ATTEMPTS = 2; // first try + one retry when the output can't be used
 
 const str = (description) => ({ type: SchemaType.STRING, description });
 
-// Gemini's responseSchema for this profile. The day count and the allowed
-// prefectures are fixed here so the model can't drift from the request.
-const buildResponseSchema = (profile) => ({
+// Gemini's responseSchema for this profile. The allowed prefectures are fixed
+// here so the model can't drift from the request. The day count is NOT: a
+// minItems/maxItems of lengthOfTrip on days, combined with the nested
+// slot/item limits, makes Gemini reject 7+ day trips with 400 "too many states
+// for serving". The prompt states the day count instead, and
+// checkItineraryMatchesProfile enforces it after parsing (with a retry).
+export const buildResponseSchema = (profile) => ({
   type: SchemaType.OBJECT,
   properties: {
     overview: str("2-4 sentence summary of the whole trip"),
     days: {
       type: SchemaType.ARRAY,
-      minItems: profile.lengthOfTrip,
-      maxItems: profile.lengthOfTrip,
       items: {
         type: SchemaType.OBJECT,
         properties: {
@@ -159,7 +161,17 @@ export const postGenerateTrip = async (req, res) => {
       error: "The AI returned an itinerary we couldn't read. Please try again.",
     });
   } catch (error) {
-    console.error("Error fetching response from Gemini:", error);
+    if (error.status === 400) {
+      // Gemini rejected the request itself (schema, config or prompt), so the
+      // bug is in how we build it, not in the user's input.
+      console.error(
+        `BUG: Gemini rejected our request with 400 (lengthOfTrip ${profile.lengthOfTrip}, ` +
+          `${profile.destinations.length} destination(s)). Check buildResponseSchema / buildPrompt.`,
+        error.message
+      );
+    } else {
+      console.error("Error fetching response from Gemini:", error);
+    }
     if (error.status === 429) {
       return res.status(429).json({ error: "rate_limited" });
     }
