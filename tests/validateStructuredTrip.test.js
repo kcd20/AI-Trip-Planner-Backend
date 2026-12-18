@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { validateStructuredTrip } from "../lib/schemas.js";
+import { generatedItinerarySchema, validateStructuredTrip } from "../lib/schemas.js";
 
 const profile = { destinations: ["Tokyo", "Kyoto"], lengthOfTrip: 2 };
 
@@ -58,6 +58,34 @@ describe("validateStructuredTrip", () => {
     ];
     const result = assertValid({ profile, itinerary: itinerary(days) });
     assert.equal(result.itinerary.days[0].slots[0].items[0].userAdded, true);
+  });
+
+  test('a place with note "" passes', () => {
+    const noNote = item("5f0c6a8e-3c1b-4d7e-9a2f-1b2c3d4e5f61", { note: "", userAdded: true });
+    const days = [
+      day(1, "Tokyo", [{ id: "d1-morning", period: "morning", area: "Asakusa", items: [noNote] }]),
+      day(2, "Kyoto"),
+    ];
+    const result = assertValid({ profile, itinerary: itinerary(days) });
+    assert.equal(result.itinerary.days[0].slots[0].items[0].note, "");
+  });
+
+  test('Gemini\'s schema still rejects a place with note ""', () => {
+    const result = generatedItinerarySchema.safeParse({
+      overview: "One day in Tokyo.",
+      days: [{
+        dayNumber: 1,
+        prefecture: "Tokyo",
+        title: "A day out",
+        slots: [{ period: "morning", area: "Asakusa", items: [{ place: "Senso-ji Temple", note: "" }] }],
+      }],
+      tips: [],
+    });
+    assert.equal(result.success, false);
+    assert.deepEqual(
+      result.error.issues.map((i) => i.path.join(".")),
+      ["days.0.slots.0.items.0.note"]
+    );
   });
 
   test('a slot with area "" passes', () => {
