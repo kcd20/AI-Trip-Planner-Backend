@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildResponseSchema } from "../controllers/generate.controller.js";
+import { buildResponseSchema } from "../lib/geminiSchemas.js";
 import { profileSchema } from "../lib/schemas.js";
 
 test("days has no minItems/maxItems, even for a 31-day trip", () => {
