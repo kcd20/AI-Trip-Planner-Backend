@@ -17,7 +17,7 @@ app.use(express.json());
 app.use("/generate", generateRouter)
 
 app.get("/protect", (req, res) => {
-    const { userId } = req.auth;
+    const { userId } = req.auth();
     if(!userId) {
         return res.status(401).json("not authenticated")
     }

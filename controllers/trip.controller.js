@@ -5,7 +5,7 @@ import { validateStructuredTrip } from "../lib/schemas.js";
 
 // Signed-in user's User document, or sends 401/404 and returns null.
 const findCurrentUser = async (req, res) => {
-  const clerkUserId = req.auth.userId;
+  const clerkUserId = req.auth().userId;
   if (!clerkUserId) {
     res.status(401).json("Not authenticated!");
     return null;
