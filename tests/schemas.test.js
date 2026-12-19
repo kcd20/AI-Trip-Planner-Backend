@@ -57,6 +57,8 @@ describe("profileSchema: new optional fields", () => {
     allergies: "Peanuts, shellfish",
     disney: "both",
     usj: true,
+    dayTrips: true,
+    dayTripPicks: ["Nara", "Kamakura"],
     transport: "pass",
     railPass: "JR Kansai Area Pass",
   };
@@ -148,5 +150,17 @@ describe("profileSchema: new optional fields", () => {
     ok({ railPass: "x".repeat(100) });
     fails({ railPass: "x".repeat(101) }, "railPass");
     fails({ railPass: 42 }, "railPass");
+  });
+
+  test("dayTrips is a boolean and dayTripPicks a list of up to 3 unique names", () => {
+    assert.equal(ok({ dayTrips: false }).dayTrips, false);
+    fails({ dayTrips: "yes" }, "dayTrips");
+    assert.deepEqual(ok({ dayTrips: true, dayTripPicks: ["  Nara ", "Nikko", "Kamakura"] }).dayTripPicks, ["Nara", "Nikko", "Kamakura"]);
+    ok({ dayTripPicks: [] });
+    fails({ dayTripPicks: ["Nara", "Nikko", "Kamakura", "Hakone"] }, "dayTripPicks");
+    fails({ dayTripPicks: ["Nara", "nara "] }, "dayTripPicks");
+    fails({ dayTripPicks: [""] }, "dayTripPicks");
+    fails({ dayTripPicks: ["x".repeat(61)] }, "dayTripPicks");
+    fails({ dayTripPicks: "Nara" }, "dayTripPicks");
   });
 });

@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { profileSchema } from "../lib/schemas.js";
-import { buildPrompt } from "../lib/prompt.js";
+import { buildPrompt, buildRefinePrompt } from "../lib/prompt.js";
 
 const prompt = (extra) =>
   buildPrompt(
@@ -78,5 +78,75 @@ describe("buildPrompt", () => {
     assert.match(prompt({ transport: "pass" }), /Recommend which rail pass fits/);
     assert.match(prompt({ transport: "ic" }), /IC card.*tips/);
     assert.match(prompt({ transport: "suggest" }), /whether any rail pass is worth it/);
+  });
+
+  test("specific places, stations and travel are asked for", () => {
+    const p = prompt({});
+    assert.match(p, /specific, real, named place/);
+    assert.match(p, /"station" is the nearest train or subway station/);
+    assert.match(p, /"travel" is one sentence/);
+    assert.match(p, /Stations and lines must be real and correct/);
+  });
+
+  test("day trips: lines for true, a no-day-trips line for false, nothing when unanswered", () => {
+    const yes = prompt({ dayTrips: true });
+    assert.match(yes, /They'd like day trips: .*within about 2 hours by train/);
+    assert.match(yes, /about one day trip per 3 to 4 days/);
+    assert.doesNotMatch(yes, /don't want day trips/);
+
+    const no = prompt({ dayTrips: false });
+    assert.match(no, /They don't want day trips/);
+    assert.doesNotMatch(no, /They'd like day trips/);
+
+    const unanswered = prompt({});
+    assert.doesNotMatch(unanswered, /They'd like day trips|don't want day trips|picked these day trips/);
+  });
+
+  test("day trip picks are quoted, and ignored unless dayTrips is true", () => {
+    const p = prompt({ dayTrips: true, dayTripPicks: ["Nara", 'Kamakura "beach"'] });
+    assert.match(p, /picked these day trips: "Nara", "Kamakura \\"beach\\""\. Include them first, in this order/);
+    // "Nara" is also the dayTrip example in the output rules, so check with another pick.
+    assert.doesNotMatch(prompt({ dayTrips: false, dayTripPicks: ["Nikko"] }), /Nikko/);
+    assert.doesNotMatch(prompt({ dayTripPicks: ["Nikko"] }), /Nikko/);
+  });
+
+  test("short trips get no day trip unless one was picked", () => {
+    const short = (extra) =>
+      buildPrompt(profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 2, dayTrips: true, ...extra }));
+    assert.match(short({}), /only 2 day\(s\): don't plan a day trip/);
+    assert.match(short({ dayTripPicks: ["Nara"] }), /plan no day trips other than the ones they picked/);
+  });
+});
+
+describe("buildRefinePrompt", () => {
+  const profile = profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 2, dayTrips: true });
+  const slot = (period, place, extra = {}) => ({
+    id: `d2-${period}`, period, area: "Gion", travel: "Walk, 5 minutes.",
+    items: [{ id: place, place, note: "n", station: "Gion-Shijo (Keihan Line)", userAdded: false, ...extra }],
+  });
+  const day1 = { id: "d1", dayNumber: 1, prefecture: "Kyoto", title: "Nara day", dayTrip: "Nara", slots: [slot("morning", "Todai-ji")] };
+  const day2 = { id: "d2", dayNumber: 2, prefecture: "Kyoto", title: "Gion", slots: [slot("morning", "Yasaka Shrine"), slot("evening", "My bar", { userAdded: true })] };
+  const itinerary = { overview: "o", days: [day1, day2], tips: [] };
+  const refine = (extra) => buildRefinePrompt({ profile, itinerary, day: day2, kept: [], ...extra });
+
+  test("shares the place, station and travel rules and the day-trip preferences", () => {
+    const p = refine({});
+    assert.match(p, /specific, real, named place/);
+    assert.match(p, /"travel" is one sentence/);
+    assert.match(p, /They'd like day trips/);
+    assert.match(p, /Day 1, Kyoto \(day trip to "Nara"\)/);
+  });
+
+  test("whole day: may become a day trip or stop being one", () => {
+    assert.match(refine({}), /make this day a day trip, or to stop it being one/);
+    assert.match(refine({}), /"dayTrip": only on a day spent on a day trip/);
+  });
+
+  test("one period: shows the rest of the day and its travel", () => {
+    const p = refine({ period: "morning" });
+    assert.match(p, /The rest of day 2, which stays as it is:/);
+    assert.match(p, /"My bar"/);
+    assert.match(p, /its "travel" starts from the previous part of the day/);
+    assert.doesNotMatch(p, /make this day a day trip/);
   });
 });

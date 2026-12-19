@@ -34,14 +34,15 @@ const ids = () => {
   return () => `new${++n}`;
 };
 
-const suggestion = (...places) => places.map((place) => ({ place, note: `Visit ${place}.` }));
+const suggestion = (...places) =>
+  places.map((place) => ({ place, note: `Visit ${place}.`, station: `${place} Station` }));
 
 describe("mergeRefinedDay: one period", () => {
   test("keeps the user's place at its old index with all its fields", () => {
     const result = mergeRefinedDay({
       day: day(),
       period: "morning",
-      generated: { area: "Arashiyama", items: suggestion("Bamboo Grove", "Tenryu-ji") },
+      generated: { area: "Arashiyama", travel: "JR Sagano Line, 15 min.", items: suggestion("Bamboo Grove", "Tenryu-ji") },
       newId: ids(),
     });
     const morning = result.slots[0];
@@ -49,10 +50,11 @@ describe("mergeRefinedDay: one period", () => {
       id: "d2-morning",
       period: "morning",
       area: "Arashiyama",
+      travel: "JR Sagano Line, 15 min.",
       items: [
-        { id: "new1", place: "Bamboo Grove", note: "Visit Bamboo Grove.", userAdded: false },
+        { id: "new1", place: "Bamboo Grove", note: "Visit Bamboo Grove.", station: "Bamboo Grove Station", userAdded: false },
         { id: "u1", place: "My cafe", note: "Great coffee", userAdded: true },
-        { id: "new2", place: "Tenryu-ji", note: "Visit Tenryu-ji.", userAdded: false },
+        { id: "new2", place: "Tenryu-ji", note: "Visit Tenryu-ji.", station: "Tenryu-ji Station", userAdded: false },
       ],
     });
   });
@@ -127,6 +129,27 @@ describe("mergeRefinedDay: duplicates of the user's places", () => {
       result.slots.map((s) => s.items.map((i) => i.place)),
       [["Bamboo Grove", "My cafe"], ["Friend's bar", "Hanamikoji"]]
     );
+  });
+});
+
+describe("mergeRefinedDay: dayTrip", () => {
+  test("whole day takes dayTrip from Gemini, or drops it when Gemini leaves it out", () => {
+    const slots = [{ period: "morning", area: "Nara Park", travel: "JR Nara Line, 45 min.", items: suggestion("Todai-ji") }];
+    const trip = mergeRefinedDay({ day: day(), generated: { prefecture: "Kyoto", title: "Nara", dayTrip: "Nara", slots }, newId: ids() });
+    assert.equal(trip.dayTrip, "Nara");
+    const back = mergeRefinedDay({ day: { ...day(), dayTrip: "Nara" }, generated: { prefecture: "Kyoto", title: "Kyoto", slots }, newId: ids() });
+    assert.equal("dayTrip" in back, false);
+  });
+
+  test("one period keeps the day's dayTrip", () => {
+    const result = mergeRefinedDay({
+      day: { ...day(), dayTrip: "Nara" },
+      period: "afternoon",
+      generated: { area: "Naramachi", travel: "Walk, 10 min.", items: suggestion("Gangoji") },
+      newId: ids(),
+    });
+    assert.equal(result.dayTrip, "Nara");
+    assert.equal(result.slots[1].travel, "Walk, 10 min.");
   });
 });
 

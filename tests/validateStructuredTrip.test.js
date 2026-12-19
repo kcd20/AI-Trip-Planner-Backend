@@ -77,7 +77,12 @@ describe("validateStructuredTrip", () => {
         dayNumber: 1,
         prefecture: "Tokyo",
         title: "A day out",
-        slots: [{ period: "morning", area: "Asakusa", items: [{ place: "Senso-ji Temple", note: "" }] }],
+        slots: [{
+          period: "morning",
+          area: "Asakusa",
+          travel: "From Ueno, take the Ginza Line to Asakusa, about 5 minutes.",
+          items: [{ place: "Senso-ji Temple", note: "", station: "Asakusa (Tokyo Metro Ginza Line)" }],
+        }],
       }],
       tips: [],
     });
