@@ -8,15 +8,17 @@ const userSchema = new Schema(
       required: true,
       unique: true,
     },
+    // Not unique: clerkUserId is the identity. The same email can belong to
+    // more than one Clerk account (e.g. deleted and signed up again), and
+    // usernames fall back to the email. lib/connectDB.js drops the old
+    // unique indexes from existing databases.
     username: {
       type: String,
       required: true,
-      unique: true,
     },
+    // Not required: a Clerk account may have no email (e.g. phone sign-in).
     email: {
       type: String,
-      required: true,
-      unique: true,
     },
     img: {
       type: String,

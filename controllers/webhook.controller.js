@@ -1,4 +1,4 @@
-import User from "../models/user.model.js"
+import { upsertUser, userFieldsFromClerk } from "../lib/findOrCreateUser.js"
 import { Webhook } from "svix"
 
 export const clerkWebHook = async (req, res) => {
@@ -21,16 +21,11 @@ export const clerkWebHook = async (req, res) => {
         });
     }
 
+    // Same upsert as the trip routes, so a user already created on demand
+    // is left as it is.
     if (evt.type === "user.created") {
-        const newUser = new User({
-          clerkUserId: evt.data.id,
-          username: evt.data.username || evt.data.email_addresses[0].email_address,
-          email: evt.data.email_addresses[0].email_address,
-          img: evt.data.profile_img_url,
-        });
-    
-        await newUser.save();
-      }
+        await upsertUser(evt.data.id, userFieldsFromClerk(evt.data));
+    }
     
     // if (evt.type === "user.deleted") {
     //     const deletedUser = await User.findOneAndDelete({

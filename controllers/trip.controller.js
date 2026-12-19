@@ -1,22 +1,7 @@
 import Trip from "../models/trip.model.js";
-import User from "../models/user.model.js";
 import { randomUUID } from "crypto";
 import { validateStructuredTrip } from "../lib/schemas.js";
-
-// Signed-in user's User document, or sends 401/404 and returns null.
-const findCurrentUser = async (req, res) => {
-  const clerkUserId = req.auth().userId;
-  if (!clerkUserId) {
-    res.status(401).json("Not authenticated!");
-    return null;
-  }
-  const user = await User.findOne({ clerkUserId });
-  if (!user) {
-    res.status(404).json("User not found");
-    return null;
-  }
-  return user;
-};
+import { requireUser } from "../lib/findOrCreateUser.js";
 
 // The trip in req.params.id if it belongs to user, or sends 404/403 and
 // returns null.
@@ -44,7 +29,7 @@ const flatFieldsFromProfile = (profile) => ({
 });
 
 export const getUserTrips = async (req, res) => {
-  const user = await findCurrentUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
 
   const userTrips = await Trip.find({ user: user._id });
@@ -53,7 +38,7 @@ export const getUserTrips = async (req, res) => {
 };
 
 export const getTrip = async (req, res) => {
-  const user = await findCurrentUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
   const trip = await findOwnTrip(req, res, user);
   if (!trip) return;
@@ -62,7 +47,7 @@ export const getTrip = async (req, res) => {
 };
 
 export const postCreateTrip = async (req, res) => {
-  const user = await findCurrentUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
 
   const body = req.body ?? {};
@@ -113,7 +98,7 @@ export const postCreateTrip = async (req, res) => {
 // Replaces a saved trip's profile and itinerary. A legacy markdown trip saved
 // here becomes a structured trip. id, user and createdOn don't change.
 export const putUpdateTrip = async (req, res) => {
-  const user = await findCurrentUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
   const trip = await findOwnTrip(req, res, user);
   if (!trip) return;
@@ -135,7 +120,7 @@ export const putUpdateTrip = async (req, res) => {
 };
 
 export const deletePost = async (req, res) => {
-  const user = await findCurrentUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
   const trip = await findOwnTrip(req, res, user);
   if (!trip) return;
