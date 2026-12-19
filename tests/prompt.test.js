@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { profileSchema } from "../lib/schemas.js";
-import { buildPrompt, buildRefinePrompt } from "../lib/prompt.js";
+import { buildPrompt, buildRefinePrompt, dayTripCount, PLACE_RULES, WEAR_TIP_TITLE } from "../lib/prompt.js";
 
 const prompt = (extra) =>
   buildPrompt(
@@ -90,32 +90,118 @@ describe("buildPrompt", () => {
 
   test("day trips: lines for true, a no-day-trips line for false, nothing when unanswered", () => {
     const yes = prompt({ dayTrips: true });
-    assert.match(yes, /They'd like day trips: .*within about 2 hours by train/);
-    assert.match(yes, /about one day trip per 3 to 4 days/);
+    assert.match(yes, /They'd like day trips to places reachable within about 2 hours by train/);
+    assert.match(yes, /Plan exactly 1 day trip \(no more, no fewer\), spread out across the trip, not on the first or last day\./);
+    assert.doesNotMatch(yes, /about one day trip per 3 to 4 days/);
     assert.doesNotMatch(yes, /don't want day trips/);
 
     const no = prompt({ dayTrips: false });
-    assert.match(no, /They don't want day trips/);
-    assert.doesNotMatch(no, /They'd like day trips/);
+    assert.match(no, /They don't want day trips: spend every day in the chosen destinations and leave "dayTrip" out\./);
+    assert.doesNotMatch(no, /They'd like day trips|Plan exactly/);
 
     const unanswered = prompt({});
-    assert.doesNotMatch(unanswered, /They'd like day trips|don't want day trips|picked these day trips/);
+    assert.doesNotMatch(unanswered, /They'd like day trips|don't want day trips|They picked|Plan exactly/);
   });
 
   test("day trip picks are quoted, and ignored unless dayTrips is true", () => {
-    const p = prompt({ dayTrips: true, dayTripPicks: ["Nara", 'Kamakura "beach"'] });
-    assert.match(p, /picked these day trips: "Nara", "Kamakura \\"beach\\""\. Include them first, in this order/);
-    // "Nara" is also the dayTrip example in the output rules, so check with another pick.
+    const p = prompt({ dayTrips: true, dayTripPicks: ["Nikko", 'Kamakura "beach"'] });
+    assert.match(p, /They picked: "Nikko", "Kamakura \\"beach\\""\./);
     assert.doesNotMatch(prompt({ dayTrips: false, dayTripPicks: ["Nikko"] }), /Nikko/);
     assert.doesNotMatch(prompt({ dayTripPicks: ["Nikko"] }), /Nikko/);
   });
 
-  test("short trips get no day trip unless one was picked", () => {
-    const short = (extra) =>
-      buildPrompt(profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 2, dayTrips: true, ...extra }));
-    assert.match(short({}), /only 2 day\(s\): don't plan a day trip/);
-    assert.match(short({ dayTripPicks: ["Nara"] }), /plan no day trips other than the ones they picked/);
+  const tripOf = (lengthOfTrip, extra) =>
+    buildPrompt(profileSchema.parse({ destinations: ["Osaka"], lengthOfTrip, dayTrips: true, ...extra }));
+
+  test("3 days with two picks: exactly 1 day trip, the first pick, and the other in a tip", () => {
+    const p = tripOf(3, { dayTripPicks: ["Nara", "Himeji Castle"] });
+    assert.match(p, /Plan exactly 1 day trip \(no more, no fewer\), spread out across the trip\. Set "dayTrip" on exactly that day; every other day stays in the chosen destinations\./);
+    assert.match(p, /They picked: "Nara", "Himeji Castle"\. Use their picks first, in this order, for the day trip: "Nara"\./);
+    assert.match(p, /"Himeji Castle" didn't fit: mention it in a tip, suggesting it as an alternative\./);
+    assert.doesNotMatch(p, /Fill any remaining day trips/);
   });
+
+  test("fewer picks than day trips: the rest are Gemini's choice", () => {
+    const p = tripOf(14, { dayTripPicks: ["Nara", "Hakone"] });
+    assert.match(p, /Plan exactly 3 day trips/);
+    assert.match(p, /for these 3 day trips: "Nara", "Hakone"\. Fill any remaining day trips with your own choices\./);
+    assert.doesNotMatch(p, /didn't fit/);
+  });
+
+  test("31 days with no picks: exactly 7 day trips", () => {
+    assert.match(tripOf(31, {}), /Plan exactly 7 day trips \(no more, no fewer\), spread out across the trip, not on the first or last day\. Set "dayTrip" on exactly those 7 days;/);
+  });
+
+  test("short trips: none without picks, one with", () => {
+    assert.match(tripOf(2, {}), /This trip is too short for a day trip: don't plan one\./);
+    assert.doesNotMatch(tripOf(2, {}), /Plan exactly/);
+    const picked = tripOf(1, { dayTripPicks: ["Nara", "Kobe"] });
+    assert.match(picked, /Plan exactly 1 day trip/);
+    assert.match(picked, /"Kobe" didn't fit/);
+  });
+
+  test("the station rule is in PLACE_RULES and the prompt", () => {
+    const rule = PLACE_RULES.find((r) => r.includes("never a station"));
+    assert.ok(rule);
+    assert.match(rule, /Kamakura Kokomae railway crossing/);
+    assert.ok(prompt({}).includes(rule));
+  });
+});
+
+describe("What to wear tip", () => {
+  test("the generate prompt always asks for it, with the basics", () => {
+    const p = prompt({});
+    assert.equal(WEAR_TIP_TITLE, "What to wear");
+    assert.match(p, /One tip must be titled exactly "What to wear", in 2 or 3 sentences\./);
+    assert.match(p, /easy to slip off/);
+    assert.match(p, /clean socks without holes/);
+    assert.match(p, /shoulders and knees/);
+  });
+
+  test("with travelMonth: weather-specific clothing for that month", () => {
+    const p = buildPrompt(profileSchema.parse({ destinations: ["Hokkaido", "Okinawa"], lengthOfTrip: 5, travelMonth: 1 }));
+    assert.match(p, /specific clothing for the weather in Hokkaido, Okinawa in January/);
+    assert.match(p, /tsuyu/);
+    assert.match(p, /differs a lot/);
+    assert.doesNotMatch(p, /keep it general/);
+  });
+
+  test("without travelMonth: general, no weather advice", () => {
+    const p = prompt({});
+    const rule = p.split("\n").find((l) => l.includes('"What to wear"'));
+    assert.match(rule, /don't mention weather, temperatures or seasons/);
+    assert.match(rule, /layers and comfortable walking shoes/);
+    assert.doesNotMatch(rule, /clothing for the weather|tsuyu|typhoon|snow|humid/);
+  });
+
+  test("adds what their plans need", () => {
+    const p = prompt({ interests: ["onsen", "nature"], usj: true });
+    assert.match(p, /onsen \(swimsuits are not allowed/);
+    assert.match(p, /hiking \(proper walking or hiking shoes\)/);
+    assert.match(p, /theme parks \(comfortable shoes/);
+  });
+
+  test("the refine prompt doesn't ask for it (refine returns no tips)", () => {
+    const profile = profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 1 });
+    const day = { id: "d1", dayNumber: 1, prefecture: "Kyoto", title: "t", slots: [] };
+    const p = buildRefinePrompt({ profile, itinerary: { overview: "o", days: [day], tips: [] }, day, kept: [] });
+    assert.doesNotMatch(p, /What to wear/);
+  });
+});
+
+describe("dayTripCount", () => {
+  const cases = [
+    [1, 0, 0], [1, 1, 1], [2, 0, 0], [2, 3, 1],
+    [3, 0, 1], [3, 2, 1],
+    [7, 0, 1], [7, 3, 2],
+    [14, 0, 3], [14, 2, 3], [14, 3, 3],
+    [31, 0, 7], [31, 3, 7],
+  ];
+  for (const [days, picks, expected] of cases) {
+    test(`${days} day(s), ${picks} pick(s) → ${expected}`, () => {
+      assert.equal(dayTripCount(days, picks), expected);
+    });
+  }
 });
 
 describe("buildRefinePrompt", () => {
@@ -135,6 +221,14 @@ describe("buildRefinePrompt", () => {
     assert.match(p, /"travel" is one sentence/);
     assert.match(p, /They'd like day trips/);
     assert.match(p, /Day 1, Kyoto \(day trip to "Nara"\)/);
+    assert.ok(p.includes(PLACE_RULES.find((r) => r.includes("never a station"))));
+  });
+
+  test("no day-trip count or picks: those are about the whole trip", () => {
+    const picky = profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 14, dayTrips: true, dayTripPicks: ["Nikko"] });
+    const p = buildRefinePrompt({ profile: picky, itinerary, day: day2, kept: [] });
+    assert.match(p, /They'd like day trips to places reachable within about 2 hours by train/);
+    assert.doesNotMatch(p, /Plan exactly|day trips?, spread out|too short for a day trip|They picked|Nikko/);
   });
 
   test("whole day: may become a day trip or stop being one", () => {
