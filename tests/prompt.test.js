@@ -37,7 +37,7 @@ describe("buildPrompt", () => {
     const p = prompt({ groupType: "family", groupSize: 4, kidsAges: ["under6", "6to12"], limitWalking: true });
     assert.match(p, /family with children aged under 6, 6 to 12 \(4 people\)/);
     assert.match(p, /kid-friendly/);
-    assert.match(p, /walking and stairs to a minimum.*taxi/);
+    assert.match(p, /walking and stairs to a minimum.*suggest a taxi only as a last resort/);
     assert.match(prompt({ groupType: "older" }), /older people/);
   });
 
@@ -145,6 +145,22 @@ describe("buildPrompt", () => {
     assert.ok(rule);
     assert.match(rule, /Kamakura Kokomae railway crossing/);
     assert.ok(prompt({}).includes(rule));
+  });
+});
+
+describe("public transport over taxis", () => {
+  const rule = () => PLACE_RULES.find((r) => r.includes("Don't suggest taxis"));
+
+  test("is in PLACE_RULES, so both the generate and refine prompts get it", () => {
+    assert.match(rule(), /public transport \(train, subway, bus, tram, ferry or ropeway\)/);
+    assert.match(rule(), /unless there is no reasonable public transport/);
+    assert.ok(prompt({}).includes(rule()));
+  });
+
+  test("limited walking still prefers public transport, with a taxi as a last resort", () => {
+    const p = prompt({ limitWalking: true });
+    assert.match(p, /stations with lifts and buses that stop close by/);
+    assert.doesNotMatch(p, /suggest a taxi where it saves/);
   });
 });
 
