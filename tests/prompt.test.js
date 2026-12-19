@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { profileSchema } from "../lib/schemas.js";
-import { buildPrompt, buildRefinePrompt, dayTripCount, PLACE_RULES, WEAR_TIP_TITLE } from "../lib/prompt.js";
+import { buildPrompt, buildRefinePrompt, dayTripCount, PLACE_RULES, WEAR_TIP_TITLE, foodTipTitle } from "../lib/prompt.js";
 
 const prompt = (extra) =>
   buildPrompt(
@@ -148,6 +148,25 @@ describe("buildPrompt", () => {
   });
 });
 
+describe("a food stop in every slot", () => {
+  const rule = () => PLACE_RULES.find((r) => r.includes("food stop"));
+
+  test("is in PLACE_RULES, so both the generate and refine prompts get it", () => {
+    assert.match(rule(), /Every slot \(morning, afternoon and evening\) includes at least one food stop/);
+    assert.match(rule(), /doesn't have to be a full meal.*popular local snack or street-food spot counts/);
+    assert.match(rule(), /note says what to order/);
+    assert.match(rule(), /Mornings need one too: a breakfast spot, a morning market, a café or a bakery/);
+    assert.ok(prompt({}).includes(rule()));
+  });
+
+  test("every pace leaves room for it", () => {
+    assert.match(prompt({ pace: "relaxed" }), /usually 1 sight plus a food stop per slot/);
+    assert.match(prompt({ pace: "balanced" }), /2-3 items per slot, one of them a food stop/);
+    assert.match(prompt({ pace: "packed" }), /3-4 items per slot, one of them a food stop/);
+    assert.doesNotMatch(prompt({ pace: "relaxed" }), /usually 1 item per slot/);
+  });
+});
+
 describe("public transport over taxis", () => {
   const rule = () => PLACE_RULES.find((r) => r.includes("Don't suggest taxis"));
 
@@ -161,6 +180,26 @@ describe("public transport over taxis", () => {
     const p = prompt({ limitWalking: true });
     assert.match(p, /stations with lifts and buses that stop close by/);
     assert.doesNotMatch(p, /suggest a taxi where it saves/);
+  });
+});
+
+describe("What to eat tips", () => {
+  test("one per destination, with exact titles", () => {
+    const p = buildPrompt(profileSchema.parse({ destinations: ["Tokyo", "Osaka", "Hokkaido"], lengthOfTrip: 7 }));
+    assert.equal(foodTipTitle("Osaka"), "What to eat in Osaka");
+    assert.match(
+      p,
+      /For each destination, one tip titled exactly as follows: "What to eat in Tokyo", "What to eat in Osaka", "What to eat in Hokkaido"\./
+    );
+    assert.match(p, /3 to 5 dishes, snacks or sweets/);
+    assert.match(p, /Follow their dietary needs here too/);
+  });
+
+  test("the refine prompt doesn't ask for them (refine returns no tips)", () => {
+    const profile = profileSchema.parse({ destinations: ["Kyoto"], lengthOfTrip: 1 });
+    const day = { id: "d1", dayNumber: 1, prefecture: "Kyoto", title: "t", slots: [] };
+    const p = buildRefinePrompt({ profile, itinerary: { overview: "o", days: [day], tips: [] }, day, kept: [] });
+    assert.doesNotMatch(p, /What to eat in/);
   });
 });
 
